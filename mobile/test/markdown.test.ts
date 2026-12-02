@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import { parseInline, parseMarkdown } from "../src/markdown";
 
 describe("parseInline", () => {

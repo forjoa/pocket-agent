@@ -56,11 +56,11 @@ Scan the QR code with Expo Go. The server URL can also be changed from the ⚙�
 
 ```bash
 cd server && npm test   # agent loop, tools, calculator, HTTP streaming
-cd mobile && npm test   # reducer and NDJSON parser
+cd mobile && npm test   # reducer, NDJSON and Markdown parsers, components (jest-expo + Testing Library)
 ```
 
 CI runs typecheck and tests for both packages on every push.
 
 ## Stack
 
-Expo SDK 58 · React Native 0.88 · TypeScript · Hono · `@anthropic-ai/sdk` · zod · Vitest
+Expo SDK 58 · React Native 0.88 · TypeScript · Hono · `@anthropic-ai/sdk` · zod · Vitest · Jest + Testing Library
