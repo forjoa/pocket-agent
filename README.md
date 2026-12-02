@@ -1,0 +1,66 @@
+# Pocket Agent
+
+A React Native (Expo) chat app backed by a small **tool-calling agent** built on the Claude API.
+Replies stream token by token, and every tool the agent uses shows up live as a chip you can tap to see its input and output.
+
+```
+┌──────────── mobile (Expo / React Native) ────────────┐        ┌──────────── server (Node + Hono) ────────────┐
+│ useChat ─ reducer ─ FlatList of bubbles + tool chips │  POST  │ /chat → runAgent()                            │
+│ expo/fetch streaming body → NDJSON parser            │ ─────▶ │   ↳ messages.stream (Claude)                  │
+│ AsyncStorage: history + server URL                   │ ◀───── │   ↳ tool_use → zod-validate → run in parallel │
+└──────────────────────────────────────────────────────┘ NDJSON │   ↳ tool_result → loop until end_turn         │
+                                                                └───────────────────────────────────────────────┘
+```
+
+## Why it is built this way
+
+- **The API key never ships in the app.** The phone talks to a thin server; the server owns the key and the agent loop.
+- **Streaming end to end.** The server turns SDK text deltas and tool activity into NDJSON events
+  (`text`, `tool_call`, `tool_result`, `done`, `error`); the app reads the response body incrementally with `expo/fetch`.
+- **A real agent loop, not a single call.** The model can call several tools in one turn; they run in parallel and all
+  results go back in one message. The loop is capped (8 rounds), handles `pause_turn`, and never crashes on a bad tool call:
+  invalid input (checked with zod) or a failing API becomes an `is_error` tool result the model can recover from.
+- **Testable core.** The agent depends on a tiny `StreamFn` interface, so tests replay scripted model turns without network.
+  The app's state lives in a pure reducer and the NDJSON parser is a pure function — both unit tested.
+- **Server-side refusal fallback** is enabled (`fallbacks: "default"`), so a declined request is retried on a fallback model instead of failing.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `calculator` | Exact arithmetic with a hand-written recursive-descent parser (no `eval`) |
+| `current_time` | Current time in any IANA timezone |
+| `get_weather` | Current weather via Open-Meteo (no key needed) |
+| `wikipedia_summary` | Short Wikipedia summary to ground factual answers |
+
+Adding a tool = one object in `server/src/tools.ts` (JSON schema for the model + zod schema + `run`).
+
+## Run it
+
+```bash
+# 1. server
+cd server
+cp .env.example .env        # add your ANTHROPIC_API_KEY
+npm install
+node --env-file=.env --import tsx src/index.ts   # or: npm run dev with the key exported
+
+# 2. app
+cd ../mobile
+npm install
+EXPO_PUBLIC_SERVER_URL=http://<your-lan-ip>:8787 npx expo start
+```
+
+Scan the QR code with Expo Go. The server URL can also be changed from the ⚙︎ settings sheet, which has a "Test" button that calls `/health`.
+
+## Tests
+
+```bash
+cd server && npm test   # agent loop, tools, calculator, HTTP streaming
+cd mobile && npm test   # reducer and NDJSON parser
+```
+
+CI runs typecheck and tests for both packages on every push.
+
+## Stack
+
+Expo SDK 58 · React Native 0.88 · TypeScript · Hono · `@anthropic-ai/sdk` · zod · Vitest
