@@ -1,7 +1,7 @@
 # Pocket Agent
 
 A React Native (Expo) chat app backed by a small **tool-calling agent** built on the Claude API.
-Replies stream token by token, and every tool the agent uses shows up live as a chip you can tap to see its input and output.
+Replies stream token by token and render as Markdown (long-press to copy), and every tool the agent uses shows up live as a chip you can tap to see its input and output.
 
 ```
 ┌──────────── mobile (Expo / React Native) ────────────┐        ┌──────────── server (Node + Hono) ────────────┐

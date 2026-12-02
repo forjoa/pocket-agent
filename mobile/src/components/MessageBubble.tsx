@@ -1,7 +1,10 @@
+import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
 import { memo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Message } from "../chat";
 import { colors, radius } from "../theme";
+import { Markdown } from "./Markdown";
 import { ToolChip } from "./ToolChip";
 
 export const MessageBubble = memo(function MessageBubble({ message }: { message: Message }) {
@@ -13,12 +16,22 @@ export const MessageBubble = memo(function MessageBubble({ message }: { message:
         <ToolChip key={t.id} tool={t} />
       ))}
       {(message.text || typing) && (
-        <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-          <Text style={[styles.text, mine && styles.mineText]} selectable>
-            {typing ? "…" : message.text}
-            {message.status === "streaming" && message.text ? <Text style={styles.cursor}> ▍</Text> : null}
-          </Text>
-        </View>
+        <Pressable
+          onLongPress={() => {
+            void Clipboard.setStringAsync(message.text);
+            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          }}
+          style={[styles.bubble, mine ? styles.mine : styles.theirs]}
+          accessibilityHint="Long press to copy"
+        >
+          {typing ? (
+            <Text style={styles.text}>…</Text>
+          ) : mine ? (
+            <Text style={[styles.text, styles.mineText]}>{message.text}</Text>
+          ) : (
+            <Markdown text={message.status === "streaming" ? `${message.text} ▍` : message.text} color={colors.text} />
+          )}
+        </Pressable>
       )}
       {message.status === "error" && <Text style={styles.error}>⚠ {message.error}</Text>}
       {message.usage && (
@@ -39,7 +52,6 @@ const styles = StyleSheet.create({
   theirs: { backgroundColor: colors.surface, borderBottomLeftRadius: 6 },
   text: { color: colors.text, fontSize: 16, lineHeight: 22 },
   mineText: { color: "#fff" },
-  cursor: { color: colors.accent },
   error: { color: colors.error, fontSize: 13, marginTop: 4 },
   usage: { color: colors.muted, fontSize: 11, marginTop: 4 },
 });
