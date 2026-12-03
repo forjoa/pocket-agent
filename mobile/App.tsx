@@ -17,10 +17,19 @@ import { ConversationList } from "./src/components/ConversationList";
 import { MessageBubble } from "./src/components/MessageBubble";
 import { SettingsSheet } from "./src/components/SettingsSheet";
 import { remove, startNew, withMessages, type Conversation } from "./src/conversations";
-import type { ServerConfig } from "./src/api";
+import { checkHealth, type Health, type ServerConfig } from "./src/api";
 import { DEFAULT_SERVER, loadConversations, loadServer, saveConversations, saveServer } from "./src/storage";
-import { colors } from "./src/theme";
+import { colors, radius } from "./src/theme";
 import { newId, useChat } from "./src/useChat";
+
+/** "Claude" or the free model family, from the server's /health. */
+export function modelLabel(h: Health | null): string {
+  if (!h) return "offline";
+  const model = h.model.replace(/^[a-z-]+:/, "");
+  if (model.startsWith("claude")) return "Claude";
+  if (model.endsWith(":free") || model === "openrouter/free") return "Free models";
+  return model.split("/").pop() ?? model;
+}
 
 const SUGGESTIONS = [
   "What's the weather where I am?",
@@ -37,6 +46,19 @@ export default function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [health, setHealth] = useState<Health | null>(null);
+
+  // What the server runs on, for the header and the "bring your key" hint.
+  useEffect(() => {
+    let live = true;
+    checkHealth(server)
+      .then((h) => live && setHealth(h))
+      .catch(() => live && setHealth(null));
+    return () => {
+      live = false;
+    };
+  }, [server]);
+  const needsKey = Boolean(health?.byok && !server.modelKey);
 
   useEffect(() => {
     void loadServer().then(setServer);
@@ -79,6 +101,7 @@ export default function App() {
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar style="light" />
+      <View style={styles.column}>
       <View style={styles.header}>
         <Pressable onPress={() => setListOpen(true)} hitSlop={12} accessibilityLabel="Chats">
           <Text style={styles.icon}>☰</Text>
@@ -87,7 +110,7 @@ export default function App() {
           <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
             {active?.title ?? "Pocket Agent"}
           </Text>
-          <Text style={styles.subtitle}>{busy ? "thinking…" : "Claude · tools on"}</Text>
+          <Text style={styles.subtitle}>{busy ? "thinking…" : `${modelLabel(health)} · tools on`}</Text>
         </View>
         <View style={styles.headerRight}>
           <Pressable onPress={newChat} hitSlop={12} accessibilityLabel="New chat">
@@ -106,6 +129,8 @@ export default function App() {
           initialMessages={active.messages}
           onChange={onChange}
           onBusyChange={setBusy}
+          needsKey={needsKey}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
       )}
 
@@ -131,6 +156,7 @@ export default function App() {
         }}
         onClear={() => activeId && deleteChat(activeId)}
       />
+      </View>
     </SafeAreaView>
   );
 }
@@ -140,9 +166,11 @@ interface ChatViewProps {
   initialMessages: Message[];
   onChange: (messages: Message[]) => void;
   onBusyChange: (busy: boolean) => void;
+  needsKey: boolean;
+  onOpenSettings: () => void;
 }
 
-function ChatView({ server, initialMessages, onChange, onBusyChange }: ChatViewProps) {
+function ChatView({ server, initialMessages, onChange, onBusyChange, needsKey, onOpenSettings }: ChatViewProps) {
   const { messages, busy, send, stop } = useChat(server, initialMessages, onChange);
   const list = useRef<FlatList>(null);
   useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
@@ -172,6 +200,15 @@ function ChatView({ server, initialMessages, onChange, onBusyChange }: ChatViewP
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Ask something real.</Text>
             <Text style={styles.emptyText}>The agent can calculate, check the weather, the time and Wikipedia — and use your location or battery when you allow it.</Text>
+            {needsKey && (
+              <Pressable style={styles.keyBanner} onPress={onOpenSettings} accessibilityRole="button">
+                <Text style={styles.keyBannerTitle}>Add your free OpenRouter key to try it</Text>
+                <Text style={styles.keyBannerText}>
+                  This public demo runs on free models with your own key: create one at openrouter.ai/keys and paste it in Settings. It stays on
+                  this device.
+                </Text>
+              </Pressable>
+            )}
             {SUGGESTIONS.map((s) => (
               <Pressable key={s} style={styles.suggestion} onPress={() => send(s)} accessibilityRole="button" accessibilityHint="Sends this question">
                 <Text style={styles.suggestionText}>{s}</Text>
@@ -187,6 +224,11 @@ function ChatView({ server, initialMessages, onChange, onBusyChange }: ChatViewP
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingTop: Platform.OS === "android" ? 32 : 0 },
+  // Phone-width column on large screens (web/tablet).
+  column: { flex: 1, width: "100%", maxWidth: 820, alignSelf: "center" },
+  keyBanner: { backgroundColor: colors.surfaceAlt, borderRadius: radius.md, padding: 14, gap: 4, borderWidth: 1, borderColor: colors.accent },
+  keyBannerTitle: { color: colors.text, fontWeight: "700", fontSize: 15 },
+  keyBannerText: { color: colors.muted, fontSize: 13, lineHeight: 18 },
   flex: { flex: 1 },
   header: {
     flexDirection: "row",

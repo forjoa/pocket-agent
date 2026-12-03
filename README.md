@@ -3,7 +3,7 @@
 A React Native (Expo) chat app backed by a small **tool-calling agent** built on the Claude API.
 Replies stream token by token and render as Markdown (long-press to copy), and every tool the agent uses shows up live as a chip you can tap to see its input and output.
 
-**Live demo:** [pocket-agent.vercel.app](https://pocket-agent.vercel.app) (web build of the same app) talking to
+**Live demo:** [pocket-agent-demo.vercel.app](https://pocket-agent-demo.vercel.app) (web build of the same app) talking to
 [pocket-agent-api.vercel.app](https://pocket-agent-api.vercel.app/health). The demo runs on **free OpenRouter models**;
 if the server has no key configured, paste your own free key from [openrouter.ai/keys](https://openrouter.ai/keys) in
 Settings (it stays on your device). Free models are slower and less reliable than Claude; the same code runs on Claude
