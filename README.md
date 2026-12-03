@@ -9,6 +9,8 @@ if the server has no key configured, paste your own free key from [openrouter.ai
 Settings (it stays on your device). Free models are slower and less reliable than Claude; the same code runs on Claude
 with `ANTHROPIC_API_KEY`.
 
+<p align="center"><img src="docs/web-demo.png" width="340" alt="Pocket Agent web demo: empty state with suggestions and the bring-your-own-key hint" /></p>
+
 **Providers:** Claude through the Anthropic SDK (default), or any OpenAI-compatible endpoint such as OpenRouter through
 a small adapter (`server/src/openai.ts`) that translates tool calls both ways, so the agent loop, device tools and cost
 reporting don't change.
