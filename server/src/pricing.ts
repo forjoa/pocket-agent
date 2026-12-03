@@ -6,6 +6,8 @@ const PRICES: Record<string, { input: number; output: number }> = {
 };
 
 export function costUsd(model: string, usage: { input: number; output: number }): number | null {
+  // OpenRouter's free models (":free" variants and the openrouter/free router) cost nothing.
+  if (model.endsWith(":free") || model === "openrouter/free") return 0;
   const price = PRICES[model];
   if (!price) return null;
   return (usage.input * price.input + usage.output * price.output) / 1_000_000;

@@ -5,6 +5,7 @@ import { cors } from "hono/cors";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
+import { openAICompatibleStream } from "./openai.js";
 import { anthropicStream, historyToMessages, MODEL, resumeMessages, runAgent, type StreamFn } from "./agent.js";
 import { CLIENT_TOOLS } from "./clientTools.js";
 import { StateSigner } from "./state.js";
@@ -33,6 +34,10 @@ export interface AppOptions {
   rateLimit?: RateLimitOptions;
   /** HMAC secret for paused-run state; random per process when unset. */
   stateSecret?: string;
+  /** Optional second, longer window (e.g. per day) for public demos on free quotas. */
+  dailyLimit?: RateLimitOptions;
+  /** Shown in /health. */
+  model?: string;
 }
 
 export function createApp(streamFn: StreamFn, opts: AppOptions = {}) {
@@ -42,11 +47,12 @@ export function createApp(streamFn: StreamFn, opts: AppOptions = {}) {
   // "/chat/*" also matches "/chat" itself in Hono
   app.use("/chat/*", bearerAuth(opts.token));
   app.use("/chat/*", rateLimit(opts.rateLimit ?? { limit: 20, windowMs: 60_000 }));
+  if (opts.dailyLimit) app.use("/chat/*", rateLimit({ ...opts.dailyLimit, message: "Daily demo limit reached for your network. Try again tomorrow or run your own server." }));
 
   app.get("/health", (c) =>
     c.json({
       ok: true,
-      model: MODEL,
+      model: opts.model ?? MODEL,
       tools: TOOL_SPECS.map((t) => t.name),
       clientTools: CLIENT_TOOLS.map((t) => t.name),
     }),
@@ -85,14 +91,46 @@ export function createApp(streamFn: StreamFn, opts: AppOptions = {}) {
   return app;
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()!)) {
-  const port = Number(process.env.PORT ?? 8787);
-  const app = createApp(anthropicStream(new AnthropicClient()), {
+/** Picks the model provider from the environment: OpenRouter (free models) or Anthropic. */
+export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): { stream: StreamFn; model: string; provider: string } {
+  if (env.OPENROUTER_API_KEY && env.LLM_PROVIDER !== "anthropic") {
+    const model = env.OPENROUTER_MODEL ?? "openrouter/free";
+    return {
+      provider: "openrouter",
+      model,
+      stream: openAICompatibleStream({
+        baseUrl: env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1",
+        apiKey: env.OPENROUTER_API_KEY,
+        model,
+        fallbackModels: (env.OPENROUTER_FALLBACK_MODELS ?? "nvidia/nemotron-3.5-super-vl:free").split(",").filter(Boolean),
+        appUrl: env.PUBLIC_APP_URL ?? "https://github.com/forjoa/pocket-agent",
+        appName: "Pocket Agent",
+      }),
+    };
+  }
+  return { provider: "anthropic", model: MODEL, stream: anthropicStream(new AnthropicClient()) };
+}
+
+function appFromEnv() {
+  const { stream: streamFn, model, provider } = providerFromEnv();
+  return createApp(streamFn, {
     token: process.env.POCKET_AGENT_TOKEN,
     stateSecret: process.env.STATE_SECRET,
     rateLimit: { limit: Number(process.env.RATE_LIMIT_PER_MINUTE ?? 20), windowMs: 60_000 },
+    dailyLimit: process.env.RATE_LIMIT_PER_DAY ? { limit: Number(process.env.RATE_LIMIT_PER_DAY), windowMs: 86_400_000 } : undefined,
+    model: `${provider}:${model}`,
   });
+}
+
+const isMain = Boolean(process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()!));
+
+// Serverless platforms (Vercel) import the module and use the default export.
+const app = isMain || process.env.VERCEL ? appFromEnv() : undefined;
+export default app;
+
+if (isMain && app) {
+  const port = Number(process.env.PORT ?? 8787);
   if (!process.env.POCKET_AGENT_TOKEN) console.warn("POCKET_AGENT_TOKEN is not set: /chat is open to anyone who can reach it");
   serve({ fetch: app.fetch, port, hostname: "0.0.0.0" });
-  console.log(`pocket-agent server on http://localhost:${port} (model ${MODEL})`);
+  console.log(`pocket-agent server on http://localhost:${port}`);
 }

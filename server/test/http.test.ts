@@ -46,3 +46,25 @@ describe("HTTP API", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("public demo setup", () => {
+  it("applies a daily limit on top of the per-minute one, with a clear message", async () => {
+    const app = createApp(echo, { rateLimit: { limit: 100, windowMs: 60_000 }, dailyLimit: { limit: 1, windowMs: 86_400_000 } });
+    const post = () =>
+      app.request("/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": "1.2.3.4" },
+        body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+      });
+    expect((await post()).status).toBe(200);
+    const blocked = await post();
+    expect(blocked.status).toBe(429);
+    expect(((await blocked.json()) as { error: string }).error).toMatch(/Daily demo limit/);
+  });
+
+  it("chooses OpenRouter when its key is set", async () => {
+    const { providerFromEnv } = await import("../src/index.js");
+    expect(providerFromEnv({ OPENROUTER_API_KEY: "k" } as NodeJS.ProcessEnv)).toMatchObject({ provider: "openrouter", model: "openrouter/free" });
+    expect(providerFromEnv({ OPENROUTER_API_KEY: "k", LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "a" } as NodeJS.ProcessEnv).provider).toBe("anthropic");
+  });
+});
