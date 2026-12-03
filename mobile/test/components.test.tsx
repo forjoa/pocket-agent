@@ -57,3 +57,18 @@ describe("Composer", () => {
     expect(onStop).toHaveBeenCalled();
   });
 });
+
+describe("accessibility", () => {
+  it("describes tool chips with their status and expanded state", async () => {
+    const message = reply({ tools: [{ id: "t1", name: "get_weather", input: {}, status: "running" }] });
+    await render(<MessageBubble message={message} />);
+    const chip = screen.getByLabelText("Weather tool, running");
+    expect(chip.props.accessibilityState).toMatchObject({ expanded: false, busy: true });
+  });
+
+  it("labels the composer and disables send when empty", async () => {
+    await render(<Composer busy={false} onSend={jest.fn()} onStop={jest.fn()} />);
+    expect(screen.getByLabelText("Message")).toBeTruthy();
+    expect(screen.getByLabelText("Send").props.accessibilityState).toMatchObject({ disabled: true });
+  });
+});

@@ -1,6 +1,7 @@
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -83,7 +84,7 @@ export default function App() {
           <Text style={styles.icon}>☰</Text>
         </Pressable>
         <View style={styles.headerCenter}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
             {active?.title ?? "Pocket Agent"}
           </Text>
           <Text style={styles.subtitle}>{busy ? "thinking…" : "Claude · tools on"}</Text>
@@ -146,6 +147,16 @@ function ChatView({ server, initialMessages, onChange, onBusyChange }: ChatViewP
   const list = useRef<FlatList>(null);
   useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
 
+  // Screen readers don't follow streamed text, so read each reply once it is complete.
+  const last = messages.at(-1);
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy && last?.role === "assistant") {
+      AccessibilityInfo.announceForAccessibility(last.status === "error" ? `Error: ${last.error}` : last.text);
+    }
+    wasBusy.current = busy;
+  }, [busy, last]);
+
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <FlatList
@@ -162,7 +173,7 @@ function ChatView({ server, initialMessages, onChange, onBusyChange }: ChatViewP
             <Text style={styles.emptyTitle}>Ask something real.</Text>
             <Text style={styles.emptyText}>The agent can calculate, check the weather, the time and Wikipedia — and use your location or battery when you allow it.</Text>
             {SUGGESTIONS.map((s) => (
-              <Pressable key={s} style={styles.suggestion} onPress={() => send(s)}>
+              <Pressable key={s} style={styles.suggestion} onPress={() => send(s)} accessibilityRole="button" accessibilityHint="Sends this question">
                 <Text style={styles.suggestionText}>{s}</Text>
               </Pressable>
             ))}

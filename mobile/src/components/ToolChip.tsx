@@ -12,6 +12,8 @@ const LABELS: Record<string, string> = {
   get_device_battery: "Battery",
 };
 
+const STATUS = { running: "running", ok: "done", error: "failed" } as const;
+
 const preview = (v: unknown) => {
   const s = typeof v === "string" ? v : JSON.stringify(v, null, 2);
   return s.length > 600 ? `${s.slice(0, 600)}…` : s;
@@ -21,7 +23,14 @@ export function ToolChip({ tool }: { tool: ToolActivity }) {
   const [open, setOpen] = useState(false);
   const dot = tool.status === "running" ? null : tool.status === "ok" ? colors.ok : colors.error;
   return (
-    <Pressable onPress={() => setOpen((o) => !o)} style={styles.chip} accessibilityRole="button">
+    <Pressable
+      onPress={() => setOpen((o) => !o)}
+      style={styles.chip}
+      accessibilityRole="button"
+      accessibilityLabel={`${LABELS[tool.name] ?? tool.name} tool, ${STATUS[tool.status]}`}
+      accessibilityHint={open ? "Hides the tool's input and output" : "Shows the tool's input and output"}
+      accessibilityState={{ expanded: open, busy: tool.status === "running" }}
+    >
       <View style={styles.row}>
         {dot ? <View style={[styles.dot, { backgroundColor: dot }]} /> : <ActivityIndicator size="small" color={colors.accent} />}
         <Text style={styles.name}>{LABELS[tool.name] ?? tool.name}</Text>

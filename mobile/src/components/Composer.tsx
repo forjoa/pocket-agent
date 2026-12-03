@@ -18,6 +18,7 @@ export function Composer({ busy, onSend, onStop }: Props) {
   return (
     <View style={styles.bar}>
       <TextInput
+        accessibilityLabel="Message"
         style={styles.input}
         value={text}
         onChangeText={setText}
@@ -33,6 +34,8 @@ export function Composer({ busy, onSend, onStop }: Props) {
         onPress={busy ? onStop : submit}
         style={({ pressed }) => [styles.button, pressed && { opacity: 0.7 }, !busy && !text.trim() && styles.disabled]}
         accessibilityLabel={busy ? "Stop" : "Send"}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !busy && !text.trim() }}
       >
         <Text style={styles.buttonText}>{busy ? "■" : "↑"}</Text>
       </Pressable>

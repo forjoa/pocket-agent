@@ -25,6 +25,7 @@ export const MessageBubble = memo(function MessageBubble({ message }: { message:
           }}
           style={[styles.bubble, mine ? styles.mine : styles.theirs]}
           accessibilityHint="Long press to copy"
+          accessibilityLabel={`${mine ? "You" : "Pocket Agent"}: ${message.text}`}
         >
           {typing ? (
             <Text style={styles.text}>…</Text>
