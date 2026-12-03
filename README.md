@@ -26,7 +26,7 @@ Replies stream token by token and render as Markdown (long-press to copy), and e
   server runs any server tools of that turn, then **pauses**: it streams a `client_tool_request` with the calls and the
   paused conversation, HMAC-signed so the app can't rewrite it. The app asks for permission, runs the tool, and POSTs
   the results to `/chat/continue`, which rebuilds the turn with every result in the model's original order and keeps
-  going. The server stays stateless, so this works across instances and restarts (state expires after 10 minutes).
+  going. The server stays stateless, so this works across instances and restarts (state expires after 10 minutes). Details and a sequence diagram: [docs/device-tools.md](docs/device-tools.md).
 - **Several conversations**, persisted with AsyncStorage (with a migration from the single-chat format), titled from the first question.
 - **Testable core.** The agent depends on a tiny `StreamFn` interface, so tests replay scripted model turns without network.
   The app's state lives in a pure reducer and the NDJSON parser is a pure function — both unit tested.
