@@ -7,6 +7,8 @@ import { colors, radius } from "../theme";
 import { Markdown } from "./Markdown";
 import { ToolChip } from "./ToolChip";
 
+const formatCost = (usd: number) => (usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(3)}`);
+
 export const MessageBubble = memo(function MessageBubble({ message }: { message: Message }) {
   const mine = message.role === "user";
   const typing = message.status === "streaming" && !message.text && message.tools.every((t) => t.status !== "running");
@@ -37,6 +39,7 @@ export const MessageBubble = memo(function MessageBubble({ message }: { message:
       {message.usage && (
         <Text style={styles.usage}>
           {message.usage.input} in · {message.usage.output} out tokens
+          {message.costUsd != null && ` · ${formatCost(message.costUsd)}`}
         </Text>
       )}
     </View>

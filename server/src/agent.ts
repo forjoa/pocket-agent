@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { AgentEvent, ChatTurn } from "./events.js";
 import { clientToolSpecs, isClientTool } from "./clientTools.js";
+import { costUsd } from "./pricing.js";
 import type { PausedRun, StateSigner } from "./state.js";
 import { runTool, TOOL_SPECS, type ToolContext } from "./tools.js";
 
@@ -131,7 +132,7 @@ export async function* runAgent(
 
     const toolUses = message.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
     if (message.stop_reason !== "tool_use" || toolUses.length === 0) {
-      yield { type: "done", stopReason: message.stop_reason, usage, model: message.model };
+      yield { type: "done", stopReason: message.stop_reason, usage, model: message.model, costUsd: costUsd(message.model, usage) };
       return;
     }
 
@@ -169,6 +170,7 @@ export async function* runAgent(
         calls: clientUses.map((t) => ({ id: t.id, name: t.name, input: t.input })),
         state,
         usage,
+        costUsd: costUsd(message.model, usage),
       };
       return;
     }

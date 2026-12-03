@@ -17,6 +17,8 @@ export interface Message {
   status: "streaming" | "done" | "error";
   error?: string;
   usage?: { input: number; output: number };
+  /** Estimated USD across every leg of the run (device-tool pauses included). */
+  costUsd?: number | null;
 }
 
 export interface ChatState {
@@ -30,6 +32,15 @@ export type ChatAction =
   | { type: "finish"; replyId: string }
   | { type: "load"; messages: Message[] }
   | { type: "reset" };
+
+/** Sums usage and cost over the legs of a run; cost is unknown if any leg's is. */
+function addUsage(m: Message, e: { usage: { input: number; output: number }; costUsd: number | null }) {
+  const first = m.usage === undefined;
+  return {
+    usage: { input: (m.usage?.input ?? 0) + e.usage.input, output: (m.usage?.output ?? 0) + e.usage.output },
+    costUsd: e.costUsd === null || (!first && m.costUsd == null) ? null : (m.costUsd ?? 0) + e.costUsd,
+  };
+}
 
 const patch = (state: ChatState, id: string, fn: (m: Message) => Message): ChatState => ({
   messages: state.messages.map((m) => (m.id === id ? fn(m) : m)),
@@ -61,11 +72,11 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
               ),
             };
           case "done":
-            return { ...m, status: "done", usage: e.usage };
+            return { ...m, status: "done", ...addUsage(m, e) };
           case "error":
             return { ...m, status: "error", error: e.message };
           case "client_tool_request":
-            return m;
+            return { ...m, ...addUsage(m, e) };
         }
       });
     }

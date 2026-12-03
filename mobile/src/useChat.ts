@@ -22,7 +22,10 @@ export async function runWithDeviceTools(
   run = { streamChat, continueChat, runDeviceTool },
 ): Promise<void> {
   let pause: Extract<AgentEvent, { type: "client_tool_request" }> | undefined;
-  const handle = (e: AgentEvent) => (e.type === "client_tool_request" ? (pause = e) : onEvent(e));
+  const handle = (e: AgentEvent) => {
+    if (e.type === "client_tool_request") pause = e;
+    onEvent(e);
+  };
   await run.streamChat(server, history, SUPPORTED_DEVICE_TOOLS, handle, signal);
 
   for (let round = 0; pause && round < MAX_DEVICE_ROUNDS; round++) {

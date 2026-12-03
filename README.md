@@ -30,6 +30,7 @@ Replies stream token by token and render as Markdown (long-press to copy), and e
 - **Several conversations**, persisted with AsyncStorage (with a migration from the single-chat format), titled from the first question.
 - **Testable core.** The agent depends on a tiny `StreamFn` interface, so tests replay scripted model turns without network.
   The app's state lives in a pure reducer and the NDJSON parser is a pure function — both unit tested.
+- **Cost is visible.** Every reply shows its tokens and an estimated price (from a per-model price table on the server, summed across device-tool pauses); unknown models show no price rather than a wrong one.
 - **Server-side refusal fallback** is enabled (`fallbacks: "default"`), so a declined request is retried on a fallback model instead of failing.
 
 ## Tools
