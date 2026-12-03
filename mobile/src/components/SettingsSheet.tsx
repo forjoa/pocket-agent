@@ -14,11 +14,13 @@ interface Props {
 export function SettingsSheet({ visible, server, onSave, onClose, onClear }: Props) {
   const [url, setUrl] = useState(server.url);
   const [token, setToken] = useState(server.token);
+  const [modelKey, setModelKey] = useState(server.modelKey ?? "");
   const [status, setStatus] = useState<string | null>(null);
   useEffect(() => {
     if (visible) {
       setUrl(server.url);
       setToken(server.token);
+      setModelKey(server.modelKey ?? "");
       setStatus(null);
     }
   }, [visible, server]);
@@ -26,8 +28,9 @@ export function SettingsSheet({ visible, server, onSave, onClose, onClear }: Pro
   const test = async () => {
     setStatus("Checking…");
     try {
-      const h = await checkHealth({ url, token });
-      setStatus(`✓ ${h.model} · ${h.tools.length} tools`);
+      const h = await checkHealth({ url, token, modelKey });
+      const keyNote = h.byok ? (modelKey ? " · using your key" : " · needs your OpenRouter key below") : "";
+      setStatus(`✓ ${h.model} · ${h.tools.length} tools${keyNote}`);
     } catch (e) {
       setStatus(`✗ ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -58,6 +61,19 @@ export function SettingsSheet({ visible, server, onSave, onClose, onClear }: Pro
           placeholder="POCKET_AGENT_TOKEN"
           placeholderTextColor={colors.muted}
         />
+        <Text style={styles.label}>OpenRouter key (optional)</Text>
+        <TextInput
+          style={styles.input}
+          value={modelKey}
+          onChangeText={setModelKey}
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry
+          placeholder="sk-or-v1-… (free at openrouter.ai/keys)"
+          placeholderTextColor={colors.muted}
+          accessibilityLabel="OpenRouter key"
+        />
+        <Text style={styles.hint}>Only needed when the server has no key of its own. Stored on this device and sent only to your server.</Text>
         {status && <Text style={styles.status}>{status}</Text>}
         <View style={styles.row}>
           <Pressable style={[styles.btn, styles.secondary]} onPress={test}>
@@ -66,7 +82,7 @@ export function SettingsSheet({ visible, server, onSave, onClose, onClear }: Pro
           <Pressable
             style={styles.btn}
             onPress={() => {
-              onSave({ url: url.trim(), token: token.trim() });
+              onSave({ url: url.trim(), token: token.trim(), modelKey: modelKey.trim() });
               onClose();
             }}
           >
@@ -107,6 +123,7 @@ const styles = StyleSheet.create({
     fontFamily: "monospace",
   },
   status: { color: colors.muted, fontSize: 13 },
+  hint: { color: colors.muted, fontSize: 12, marginTop: -4 },
   row: { flexDirection: "row", gap: 10, marginTop: 6 },
   btn: { flex: 1, backgroundColor: colors.accent, borderRadius: radius.sm, padding: 12, alignItems: "center" },
   secondary: { backgroundColor: colors.surfaceAlt },

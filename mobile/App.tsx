@@ -31,7 +31,7 @@ const SUGGESTIONS = [
 ];
 
 export default function App() {
-  const [server, setServer] = useState<ServerConfig>({ url: DEFAULT_SERVER, token: "" });
+  const [server, setServer] = useState<ServerConfig>({ url: DEFAULT_SERVER, token: "", modelKey: "" });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);

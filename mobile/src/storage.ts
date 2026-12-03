@@ -5,7 +5,7 @@ import { titleFor, type Conversation } from "./conversations";
 
 const MESSAGES_KEY = "pocket-agent/messages/v1";
 const SERVER_KEY = "pocket-agent/server-url";
-export const DEFAULT_SERVER = process.env.EXPO_PUBLIC_SERVER_URL ?? "http://localhost:8787";
+export const DEFAULT_SERVER = process.env.EXPO_PUBLIC_SERVER_URL ?? "https://pocket-agent-api.vercel.app";
 
 const CONVERSATIONS_KEY = "pocket-agent/conversations/v2";
 
@@ -24,10 +24,19 @@ export async function loadConversations(): Promise<Conversation[]> {
 export const saveConversations = (list: Conversation[]) => AsyncStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(list));
 
 const TOKEN_KEY = "pocket-agent/server-token";
+const MODEL_KEY = "pocket-agent/openrouter-key";
 
 export async function loadServer(): Promise<ServerConfig> {
-  const [url, token] = await Promise.all([AsyncStorage.getItem(SERVER_KEY), AsyncStorage.getItem(TOKEN_KEY)]);
-  return { url: url ?? DEFAULT_SERVER, token: token ?? "" };
+  const [url, token, modelKey] = await Promise.all([
+    AsyncStorage.getItem(SERVER_KEY),
+    AsyncStorage.getItem(TOKEN_KEY),
+    AsyncStorage.getItem(MODEL_KEY),
+  ]);
+  return { url: url ?? DEFAULT_SERVER, token: token ?? "", modelKey: modelKey ?? "" };
 }
 export const saveServer = (s: ServerConfig) =>
-  Promise.all([AsyncStorage.setItem(SERVER_KEY, s.url), AsyncStorage.setItem(TOKEN_KEY, s.token)]);
+  Promise.all([
+    AsyncStorage.setItem(SERVER_KEY, s.url),
+    AsyncStorage.setItem(TOKEN_KEY, s.token),
+    AsyncStorage.setItem(MODEL_KEY, s.modelKey ?? ""),
+  ]);
