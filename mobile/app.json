@@ -19,7 +19,10 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "Pocket Agent",
+      "shortName": "Pocket Agent",
+      "description": "Chat with a tool-calling agent: streaming answers, server and device tools, free models or Claude."
     },
     "plugins": [
       [
