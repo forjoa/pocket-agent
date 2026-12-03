@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { streamChat } from "./api";
+import { streamChat, type ServerConfig } from "./api";
 import { chatReducer, toHistory, type Message } from "./chat";
 
 let counter = 0;
@@ -10,7 +10,7 @@ export const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36
  * One conversation's live state. Mount it with a `key` per conversation: it starts from
  * `initialMessages` and reports settled changes (never mid-stream) through `onChange`.
  */
-export function useChat(serverUrl: string, initialMessages: Message[], onChange: (messages: Message[]) => void) {
+export function useChat(server: ServerConfig, initialMessages: Message[], onChange: (messages: Message[]) => void) {
   const [state, dispatch] = useReducer(chatReducer, initialMessages, (messages) =>
     chatReducer({ messages: [] }, { type: "load", messages }),
   );
@@ -44,7 +44,7 @@ export function useChat(serverUrl: string, initialMessages: Message[], onChange:
       const abort = new AbortController();
       abortRef.current = abort;
       try {
-        await streamChat(serverUrl, history, (event) => dispatch({ type: "event", replyId, event }), abort.signal);
+        await streamChat(server, history, (event) => dispatch({ type: "event", replyId, event }), abort.signal);
         dispatch({ type: "finish", replyId });
       } catch (err) {
         if (!abort.signal.aborted) {
@@ -55,7 +55,7 @@ export function useChat(serverUrl: string, initialMessages: Message[], onChange:
         abortRef.current = null;
       }
     },
-    [busy, serverUrl, state.messages],
+    [busy, server, state.messages],
   );
 
   const stop = useCallback(() => abortRef.current?.abort(), []);

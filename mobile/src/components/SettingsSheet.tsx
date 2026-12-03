@@ -1,30 +1,32 @@
 import { useEffect, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { checkHealth } from "../api";
+import { checkHealth, type ServerConfig } from "../api";
 import { colors, radius } from "../theme";
 
 interface Props {
   visible: boolean;
-  serverUrl: string;
-  onSave: (url: string) => void;
+  server: ServerConfig;
+  onSave: (server: ServerConfig) => void;
   onClose: () => void;
   onClear: () => void;
 }
 
-export function SettingsSheet({ visible, serverUrl, onSave, onClose, onClear }: Props) {
-  const [url, setUrl] = useState(serverUrl);
+export function SettingsSheet({ visible, server, onSave, onClose, onClear }: Props) {
+  const [url, setUrl] = useState(server.url);
+  const [token, setToken] = useState(server.token);
   const [status, setStatus] = useState<string | null>(null);
   useEffect(() => {
     if (visible) {
-      setUrl(serverUrl);
+      setUrl(server.url);
+      setToken(server.token);
       setStatus(null);
     }
-  }, [visible, serverUrl]);
+  }, [visible, server]);
 
   const test = async () => {
     setStatus("Checking…");
     try {
-      const h = await checkHealth(url);
+      const h = await checkHealth({ url, token });
       setStatus(`✓ ${h.model} · ${h.tools.length} tools`);
     } catch (e) {
       setStatus(`✗ ${e instanceof Error ? e.message : String(e)}`);
@@ -45,6 +47,17 @@ export function SettingsSheet({ visible, serverUrl, onSave, onClose, onClear }: 
           autoCorrect={false}
           keyboardType="url"
         />
+        <Text style={styles.label}>Access token (optional)</Text>
+        <TextInput
+          style={styles.input}
+          value={token}
+          onChangeText={setToken}
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry
+          placeholder="POCKET_AGENT_TOKEN"
+          placeholderTextColor={colors.muted}
+        />
         {status && <Text style={styles.status}>{status}</Text>}
         <View style={styles.row}>
           <Pressable style={[styles.btn, styles.secondary]} onPress={test}>
@@ -53,7 +66,7 @@ export function SettingsSheet({ visible, serverUrl, onSave, onClose, onClear }: 
           <Pressable
             style={styles.btn}
             onPress={() => {
-              onSave(url.trim());
+              onSave({ url: url.trim(), token: token.trim() });
               onClose();
             }}
           >

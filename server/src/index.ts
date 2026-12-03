@@ -5,6 +5,7 @@ import { cors } from "hono/cors";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { anthropicStream, MODEL, runAgent, type StreamFn } from "./agent.js";
+import { bearerAuth, rateLimit, type RateLimitOptions } from "./guard.js";
 import { TOOL_SPECS } from "./tools.js";
 
 const ChatBody = z.object({
@@ -15,9 +16,17 @@ const ChatBody = z.object({
     .refine((m) => m[m.length - 1]!.role === "user", "The last message must come from the user"),
 });
 
-export function createApp(streamFn: StreamFn) {
+export interface AppOptions {
+  /** Shared secret the app must send as a bearer token. Unset = open (local dev). */
+  token?: string;
+  rateLimit?: RateLimitOptions;
+}
+
+export function createApp(streamFn: StreamFn, opts: AppOptions = {}) {
   const app = new Hono();
   app.use("*", cors());
+  app.use("/chat", bearerAuth(opts.token));
+  app.use("/chat", rateLimit(opts.rateLimit ?? { limit: 20, windowMs: 60_000 }));
 
   app.get("/health", (c) => c.json({ ok: true, model: MODEL, tools: TOOL_SPECS.map((t) => t.name) }));
 
@@ -41,7 +50,11 @@ export function createApp(streamFn: StreamFn) {
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()!)) {
   const port = Number(process.env.PORT ?? 8787);
-  const app = createApp(anthropicStream(new Anthropic()));
+  const app = createApp(anthropicStream(new Anthropic()), {
+    token: process.env.POCKET_AGENT_TOKEN,
+    rateLimit: { limit: Number(process.env.RATE_LIMIT_PER_MINUTE ?? 20), windowMs: 60_000 },
+  });
+  if (!process.env.POCKET_AGENT_TOKEN) console.warn("POCKET_AGENT_TOKEN is not set: /chat is open to anyone who can reach it");
   serve({ fetch: app.fetch, port, hostname: "0.0.0.0" });
   console.log(`pocket-agent server on http://localhost:${port} (model ${MODEL})`);
 }

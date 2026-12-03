@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { ServerConfig } from "./api";
 import type { Message } from "./chat";
 import { titleFor, type Conversation } from "./conversations";
 
@@ -22,7 +23,11 @@ export async function loadConversations(): Promise<Conversation[]> {
 }
 export const saveConversations = (list: Conversation[]) => AsyncStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(list));
 
-export async function loadServerUrl(): Promise<string> {
-  return (await AsyncStorage.getItem(SERVER_KEY)) ?? DEFAULT_SERVER;
+const TOKEN_KEY = "pocket-agent/server-token";
+
+export async function loadServer(): Promise<ServerConfig> {
+  const [url, token] = await Promise.all([AsyncStorage.getItem(SERVER_KEY), AsyncStorage.getItem(TOKEN_KEY)]);
+  return { url: url ?? DEFAULT_SERVER, token: token ?? "" };
 }
-export const saveServerUrl = (url: string) => AsyncStorage.setItem(SERVER_KEY, url);
+export const saveServer = (s: ServerConfig) =>
+  Promise.all([AsyncStorage.setItem(SERVER_KEY, s.url), AsyncStorage.setItem(TOKEN_KEY, s.token)]);

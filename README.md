@@ -15,6 +15,7 @@ Replies stream token by token and render as Markdown (long-press to copy), and e
 ## Why it is built this way
 
 - **The API key never ships in the app.** The phone talks to a thin server; the server owns the key and the agent loop.
+- **A public endpoint that spends tokens is guarded.** `/chat` requires a shared bearer token (`POCKET_AGENT_TOKEN`, entered once in the app's settings) and is rate limited per client IP (20 req/min by default, `429` + `Retry-After`).
 - **Streaming end to end.** The server turns SDK text deltas and tool activity into NDJSON events
   (`text`, `tool_call`, `tool_result`, `done`, `error`); the app reads the response body incrementally with `expo/fetch`.
 - **A real agent loop, not a single call.** The model can call several tools in one turn; they run in parallel and all
@@ -51,7 +52,13 @@ npm install
 EXPO_PUBLIC_SERVER_URL=http://<your-lan-ip>:8787 npx expo start
 ```
 
-Scan the QR code with Expo Go. The server URL can also be changed from the ⚙︎ settings sheet, which has a "Test" button that calls `/health`.
+Scan the QR code with Expo Go.
+
+### Deploy the server
+
+`render.yaml` deploys `server/` as a Docker service on Render with a health check and a generated `POCKET_AGENT_TOKEN`;
+set `ANTHROPIC_API_KEY` in the dashboard, then paste the server URL and token into the app's settings.
+The `Dockerfile` works on any container host. The server URL can also be changed from the ⚙︎ settings sheet, which has a "Test" button that calls `/health`.
 
 ## Tests
 

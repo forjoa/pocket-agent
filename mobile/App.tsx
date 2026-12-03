@@ -16,7 +16,8 @@ import { ConversationList } from "./src/components/ConversationList";
 import { MessageBubble } from "./src/components/MessageBubble";
 import { SettingsSheet } from "./src/components/SettingsSheet";
 import { remove, startNew, withMessages, type Conversation } from "./src/conversations";
-import { DEFAULT_SERVER, loadConversations, loadServerUrl, saveConversations, saveServerUrl } from "./src/storage";
+import type { ServerConfig } from "./src/api";
+import { DEFAULT_SERVER, loadConversations, loadServer, saveConversations, saveServer } from "./src/storage";
 import { colors } from "./src/theme";
 import { newId, useChat } from "./src/useChat";
 
@@ -28,7 +29,7 @@ const SUGGESTIONS = [
 ];
 
 export default function App() {
-  const [serverUrl, setServerUrl] = useState(DEFAULT_SERVER);
+  const [server, setServer] = useState<ServerConfig>({ url: DEFAULT_SERVER, token: "" });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -36,7 +37,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void loadServerUrl().then(setServerUrl);
+    void loadServer().then(setServer);
     void loadConversations().then((list) => {
       const next = startNew(list, newId());
       setConversations(next.list);
@@ -99,7 +100,7 @@ export default function App() {
       {active && (
         <ChatView
           key={active.id}
-          serverUrl={serverUrl}
+          server={server}
           initialMessages={active.messages}
           onChange={onChange}
           onBusyChange={setBusy}
@@ -120,11 +121,11 @@ export default function App() {
       />
       <SettingsSheet
         visible={settingsOpen}
-        serverUrl={serverUrl}
+        server={server}
         onClose={() => setSettingsOpen(false)}
-        onSave={(url) => {
-          setServerUrl(url);
-          void saveServerUrl(url);
+        onSave={(next) => {
+          setServer(next);
+          void saveServer(next);
         }}
         onClear={() => activeId && deleteChat(activeId)}
       />
@@ -133,14 +134,14 @@ export default function App() {
 }
 
 interface ChatViewProps {
-  serverUrl: string;
+  server: ServerConfig;
   initialMessages: Message[];
   onChange: (messages: Message[]) => void;
   onBusyChange: (busy: boolean) => void;
 }
 
-function ChatView({ serverUrl, initialMessages, onChange, onBusyChange }: ChatViewProps) {
-  const { messages, busy, send, stop } = useChat(serverUrl, initialMessages, onChange);
+function ChatView({ server, initialMessages, onChange, onBusyChange }: ChatViewProps) {
+  const { messages, busy, send, stop } = useChat(server, initialMessages, onChange);
   const list = useRef<FlatList>(null);
   useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
 
