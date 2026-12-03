@@ -1,10 +1,45 @@
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { streamChat, type ServerConfig } from "./api";
+import { continueChat, streamChat, type ServerConfig } from "./api";
+import { runDeviceTool, SUPPORTED_DEVICE_TOOLS } from "./deviceTools";
+import type { AgentEvent } from "./events";
 import { chatReducer, toHistory, type Message } from "./chat";
 
 let counter = 0;
 export const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}`;
+
+const MAX_DEVICE_ROUNDS = 4;
+
+/**
+ * Streams a run and, whenever the agent pauses for device tools, runs them here and
+ * continues the same run. Tool results are reported as events so the UI shows them.
+ */
+export async function runWithDeviceTools(
+  server: ServerConfig,
+  history: Parameters<typeof streamChat>[1],
+  onEvent: (e: AgentEvent) => void,
+  signal: AbortSignal,
+  run = { streamChat, continueChat, runDeviceTool },
+): Promise<void> {
+  let pause: Extract<AgentEvent, { type: "client_tool_request" }> | undefined;
+  const handle = (e: AgentEvent) => (e.type === "client_tool_request" ? (pause = e) : onEvent(e));
+  await run.streamChat(server, history, SUPPORTED_DEVICE_TOOLS, handle, signal);
+
+  for (let round = 0; pause && round < MAX_DEVICE_ROUNDS; round++) {
+    const current: Extract<AgentEvent, { type: "client_tool_request" }> = pause;
+    pause = undefined;
+    const results = await Promise.all(
+      current.calls.map(async (call) => {
+        const r = await run.runDeviceTool(call.name);
+        onEvent({ type: "tool_result", id: call.id, ok: r.ok, output: r.output, ms: r.ms });
+        return { id: call.id, ok: r.ok, output: r.output };
+      }),
+    );
+    if (signal.aborted) return;
+    await run.continueChat(server, current.state, results, SUPPORTED_DEVICE_TOOLS, handle, signal);
+  }
+  if (pause) onEvent({ type: "error", message: "Too many device tool rounds" });
+}
 
 /**
  * One conversation's live state. Mount it with a `key` per conversation: it starts from
@@ -44,7 +79,7 @@ export function useChat(server: ServerConfig, initialMessages: Message[], onChan
       const abort = new AbortController();
       abortRef.current = abort;
       try {
-        await streamChat(server, history, (event) => dispatch({ type: "event", replyId, event }), abort.signal);
+        await runWithDeviceTools(server, history, (event) => dispatch({ type: "event", replyId, event }), abort.signal);
         dispatch({ type: "finish", replyId });
       } catch (err) {
         if (!abort.signal.aborted) {

@@ -64,6 +64,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
             return { ...m, status: "done", usage: e.usage };
           case "error":
             return { ...m, status: "error", error: e.message };
+          case "client_tool_request":
+            return m;
         }
       });
     }

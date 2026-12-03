@@ -20,6 +20,14 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Pocket Agent uses your approximate location when you ask about things near you, like the local weather."
+        }
+      ]
+    ]
   }
 }

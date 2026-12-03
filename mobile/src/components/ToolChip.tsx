@@ -8,6 +8,8 @@ const LABELS: Record<string, string> = {
   current_time: "Clock",
   get_weather: "Weather",
   wikipedia_summary: "Wikipedia",
+  get_device_location: "Your location",
+  get_device_battery: "Battery",
 };
 
 const preview = (v: unknown) => {

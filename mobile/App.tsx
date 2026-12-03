@@ -22,6 +22,7 @@ import { colors } from "./src/theme";
 import { newId, useChat } from "./src/useChat";
 
 const SUGGESTIONS = [
+  "What's the weather where I am?",
   "What's the weather in Madrid right now?",
   "What is (17.5 * 3)^2 / sqrt(49)?",
   "Who was Ada Lovelace? Keep it short.",
@@ -159,7 +160,7 @@ function ChatView({ server, initialMessages, onChange, onBusyChange }: ChatViewP
         ListEmptyComponent={
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Ask something real.</Text>
-            <Text style={styles.emptyText}>The agent can calculate, check the weather, the time and Wikipedia.</Text>
+            <Text style={styles.emptyText}>The agent can calculate, check the weather, the time and Wikipedia — and use your location or battery when you allow it.</Text>
             {SUGGESTIONS.map((s) => (
               <Pressable key={s} style={styles.suggestion} onPress={() => send(s)}>
                 <Text style={styles.suggestionText}>{s}</Text>

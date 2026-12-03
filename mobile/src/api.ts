@@ -11,17 +11,17 @@ export interface ServerConfig {
 const base = (s: ServerConfig) => s.url.replace(/\/$/, "");
 const auth = (s: ServerConfig): Record<string, string> => (s.token ? { authorization: `Bearer ${s.token}` } : {});
 
-/** POSTs the conversation and calls `onEvent` for each streamed agent event. */
-export async function streamChat(
+async function postStream(
   server: ServerConfig,
-  messages: ChatTurn[],
+  path: string,
+  body: unknown,
   onEvent: (e: AgentEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(`${base(server)}/chat`, {
+  const res = await fetch(`${base(server)}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/x-ndjson", ...auth(server) },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify(body),
     signal,
   });
   if (res.status === 401) throw new Error("Unauthorized: check the access token in settings");
@@ -38,6 +38,25 @@ export async function streamChat(
   }
   parser.flush();
 }
+
+/** Starts a run: POSTs the conversation and streams agent events back. */
+export const streamChat = (
+  server: ServerConfig,
+  messages: ChatTurn[],
+  clientTools: string[],
+  onEvent: (e: AgentEvent) => void,
+  signal?: AbortSignal,
+) => postStream(server, "/chat", { messages, clientTools }, onEvent, signal);
+
+/** Resumes a run paused on device tools with their results. */
+export const continueChat = (
+  server: ServerConfig,
+  state: string,
+  results: { id: string; ok: boolean; output: unknown }[],
+  clientTools: string[],
+  onEvent: (e: AgentEvent) => void,
+  signal?: AbortSignal,
+) => postStream(server, "/chat/continue", { state, results, clientTools }, onEvent, signal);
 
 export async function checkHealth(server: ServerConfig): Promise<{ model: string; tools: string[] }> {
   const res = await fetch(`${base(server)}/health`);

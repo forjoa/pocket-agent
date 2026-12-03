@@ -21,6 +21,12 @@ Replies stream token by token and render as Markdown (long-press to copy), and e
 - **A real agent loop, not a single call.** The model can call several tools in one turn; they run in parallel and all
   results go back in one message. The loop is capped (8 rounds), handles `pause_turn`, and never crashes on a bad tool call:
   invalid input (checked with zod) or a failing API becomes an `is_error` tool result the model can recover from.
+- **Tools that run on the phone.** Some tools (`get_device_location`, `get_device_battery`) only make sense on the device.
+  The server owns their definitions and offers them only if the app says it can run them. When the model calls one, the
+  server runs any server tools of that turn, then **pauses**: it streams a `client_tool_request` with the calls and the
+  paused conversation, HMAC-signed so the app can't rewrite it. The app asks for permission, runs the tool, and POSTs
+  the results to `/chat/continue`, which rebuilds the turn with every result in the model's original order and keeps
+  going. The server stays stateless, so this works across instances and restarts (state expires after 10 minutes).
 - **Several conversations**, persisted with AsyncStorage (with a migration from the single-chat format), titled from the first question.
 - **Testable core.** The agent depends on a tiny `StreamFn` interface, so tests replay scripted model turns without network.
   The app's state lives in a pure reducer and the NDJSON parser is a pure function — both unit tested.
@@ -34,6 +40,8 @@ Replies stream token by token and render as Markdown (long-press to copy), and e
 | `current_time` | Current time in any IANA timezone |
 | `get_weather` | Current weather via Open-Meteo (no key needed) |
 | `wikipedia_summary` | Short Wikipedia summary to ground factual answers |
+| `get_device_location` *(on the phone)* | City-level location via `expo-location`, after the user grants permission |
+| `get_device_battery` *(on the phone)* | Battery level and charging state via `expo-battery` |
 
 Adding a tool = one object in `server/src/tools.ts` (JSON schema for the model + zod schema + `run`).
 

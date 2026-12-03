@@ -10,5 +10,7 @@ services:
         sync: false
       - key: POCKET_AGENT_TOKEN
         generateValue: true
+      - key: STATE_SECRET
+        generateValue: true
       - key: RATE_LIMIT_PER_MINUTE
         value: "20"
