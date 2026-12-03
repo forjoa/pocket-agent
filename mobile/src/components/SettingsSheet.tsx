@@ -66,7 +66,7 @@ export function SettingsSheet({ visible, serverUrl, onSave, onClose, onClear }: 
             onClose();
           }}
         >
-          <Text style={styles.danger}>Clear conversation</Text>
+          <Text style={styles.danger}>Delete this chat</Text>
         </Pressable>
       </View>
     </Modal>

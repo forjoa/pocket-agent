@@ -20,6 +20,7 @@ Replies stream token by token and render as Markdown (long-press to copy), and e
 - **A real agent loop, not a single call.** The model can call several tools in one turn; they run in parallel and all
   results go back in one message. The loop is capped (8 rounds), handles `pause_turn`, and never crashes on a bad tool call:
   invalid input (checked with zod) or a failing API becomes an `is_error` tool result the model can recover from.
+- **Several conversations**, persisted with AsyncStorage (with a migration from the single-chat format), titled from the first question.
 - **Testable core.** The agent depends on a tiny `StreamFn` interface, so tests replay scripted model turns without network.
   The app's state lives in a pure reducer and the NDJSON parser is a pure function — both unit tested.
 - **Server-side refusal fallback** is enabled (`fallbacks: "default"`), so a declined request is retried on a fallback model instead of failing.

@@ -1,27 +1,35 @@
 import * as Haptics from "expo-haptics";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import { streamChat } from "./api";
-import { chatReducer, toHistory } from "./chat";
-import { loadMessages, saveMessages } from "./storage";
+import { chatReducer, toHistory, type Message } from "./chat";
 
 let counter = 0;
-const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}`;
+export const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}`;
 
-export function useChat(serverUrl: string) {
-  const [state, dispatch] = useReducer(chatReducer, { messages: [] });
-  const [loaded, setLoaded] = useState(false);
+/**
+ * One conversation's live state. Mount it with a `key` per conversation: it starts from
+ * `initialMessages` and reports settled changes (never mid-stream) through `onChange`.
+ */
+export function useChat(serverUrl: string, initialMessages: Message[], onChange: (messages: Message[]) => void) {
+  const [state, dispatch] = useReducer(chatReducer, initialMessages, (messages) =>
+    chatReducer({ messages: [] }, { type: "load", messages }),
+  );
   const abortRef = useRef<AbortController | null>(null);
   const busy = state.messages.at(-1)?.status === "streaming";
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const first = useRef(true);
 
   useEffect(() => {
-    loadMessages()
-      .then((messages) => dispatch({ type: "load", messages }))
-      .finally(() => setLoaded(true));
-  }, []);
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (!busy) onChangeRef.current(state.messages);
+  }, [state.messages, busy]);
 
-  useEffect(() => {
-    if (loaded && !busy) void saveMessages(state.messages);
-  }, [state.messages, loaded, busy]);
+  // Leaving the conversation stops its stream.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const send = useCallback(
     async (text: string) => {

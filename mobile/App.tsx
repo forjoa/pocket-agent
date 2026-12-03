@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -10,12 +10,15 @@ import {
   Text,
   View,
 } from "react-native";
+import type { Message } from "./src/chat";
 import { Composer } from "./src/components/Composer";
+import { ConversationList } from "./src/components/ConversationList";
 import { MessageBubble } from "./src/components/MessageBubble";
 import { SettingsSheet } from "./src/components/SettingsSheet";
-import { DEFAULT_SERVER, loadServerUrl, saveServerUrl } from "./src/storage";
+import { remove, startNew, withMessages, type Conversation } from "./src/conversations";
+import { DEFAULT_SERVER, loadConversations, loadServerUrl, saveConversations, saveServerUrl } from "./src/storage";
 import { colors } from "./src/theme";
-import { useChat } from "./src/useChat";
+import { newId, useChat } from "./src/useChat";
 
 const SUGGESTIONS = [
   "What's the weather in Madrid right now?",
@@ -27,51 +30,94 @@ const SUGGESTIONS = [
 export default function App() {
   const [serverUrl, setServerUrl] = useState(DEFAULT_SERVER);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const { messages, busy, send, stop, reset } = useChat(serverUrl);
-  const list = useRef<FlatList>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void loadServerUrl().then(setServerUrl);
+    void loadConversations().then((list) => {
+      const next = startNew(list, newId());
+      setConversations(next.list);
+      setActiveId(list[0]?.id ?? next.activeId);
+    });
   }, []);
+
+  const update = useCallback((fn: (list: Conversation[]) => Conversation[]) => {
+    setConversations((list) => {
+      const next = fn(list);
+      void saveConversations(next.filter((c) => c.messages.length > 0));
+      return next;
+    });
+  }, []);
+
+  const active = conversations.find((c) => c.id === activeId);
+  const onChange = useCallback(
+    (messages: Message[]) => activeId && update((list) => withMessages(list, activeId, messages)),
+    [activeId, update],
+  );
+  const newChat = () => {
+    const next = startNew(conversations, newId());
+    setConversations(next.list);
+    setActiveId(next.activeId);
+    setListOpen(false);
+  };
+  const deleteChat = (id: string) => {
+    const rest = remove(conversations, id);
+    update(() => rest);
+    if (id === activeId) {
+      const next = startNew(rest, newId());
+      setConversations(next.list);
+      setActiveId(rest[0]?.id ?? next.activeId);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar style="light" />
       <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Pocket Agent</Text>
+        <Pressable onPress={() => setListOpen(true)} hitSlop={12} accessibilityLabel="Chats">
+          <Text style={styles.icon}>☰</Text>
+        </Pressable>
+        <View style={styles.headerCenter}>
+          <Text style={styles.title} numberOfLines={1}>
+            {active?.title ?? "Pocket Agent"}
+          </Text>
           <Text style={styles.subtitle}>{busy ? "thinking…" : "Claude · tools on"}</Text>
         </View>
-        <Pressable onPress={() => setSettingsOpen(true)} hitSlop={12} accessibilityLabel="Settings">
-          <Text style={styles.gear}>⚙︎</Text>
-        </Pressable>
+        <View style={styles.headerRight}>
+          <Pressable onPress={newChat} hitSlop={12} accessibilityLabel="New chat">
+            <Text style={styles.icon}>＋</Text>
+          </Pressable>
+          <Pressable onPress={() => setSettingsOpen(true)} hitSlop={12} accessibilityLabel="Settings">
+            <Text style={styles.icon}>⚙︎</Text>
+          </Pressable>
+        </View>
       </View>
 
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <FlatList
-          ref={list}
-          style={styles.flex}
-          contentContainerStyle={styles.list}
-          data={messages}
-          keyExtractor={(m) => m.id}
-          renderItem={({ item }) => <MessageBubble message={item} />}
-          onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
-          keyboardDismissMode="interactive"
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>Ask something real.</Text>
-              <Text style={styles.emptyText}>The agent can calculate, check the weather, the time and Wikipedia.</Text>
-              {SUGGESTIONS.map((s) => (
-                <Pressable key={s} style={styles.suggestion} onPress={() => send(s)}>
-                  <Text style={styles.suggestionText}>{s}</Text>
-                </Pressable>
-              ))}
-            </View>
-          }
+      {active && (
+        <ChatView
+          key={active.id}
+          serverUrl={serverUrl}
+          initialMessages={active.messages}
+          onChange={onChange}
+          onBusyChange={setBusy}
         />
-        <Composer busy={busy} onSend={send} onStop={stop} />
-      </KeyboardAvoidingView>
+      )}
 
+      <ConversationList
+        visible={listOpen}
+        conversations={conversations.filter((c) => c.messages.length > 0)}
+        activeId={activeId}
+        onSelect={(id) => {
+          setActiveId(id);
+          setListOpen(false);
+        }}
+        onDelete={deleteChat}
+        onNew={newChat}
+        onClose={() => setListOpen(false)}
+      />
       <SettingsSheet
         visible={settingsOpen}
         serverUrl={serverUrl}
@@ -80,9 +126,49 @@ export default function App() {
           setServerUrl(url);
           void saveServerUrl(url);
         }}
-        onClear={reset}
+        onClear={() => activeId && deleteChat(activeId)}
       />
     </SafeAreaView>
+  );
+}
+
+interface ChatViewProps {
+  serverUrl: string;
+  initialMessages: Message[];
+  onChange: (messages: Message[]) => void;
+  onBusyChange: (busy: boolean) => void;
+}
+
+function ChatView({ serverUrl, initialMessages, onChange, onBusyChange }: ChatViewProps) {
+  const { messages, busy, send, stop } = useChat(serverUrl, initialMessages, onChange);
+  const list = useRef<FlatList>(null);
+  useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
+
+  return (
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <FlatList
+        ref={list}
+        style={styles.flex}
+        contentContainerStyle={styles.list}
+        data={messages}
+        keyExtractor={(m) => m.id}
+        renderItem={({ item }) => <MessageBubble message={item} />}
+        onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
+        keyboardDismissMode="interactive"
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>Ask something real.</Text>
+            <Text style={styles.emptyText}>The agent can calculate, check the weather, the time and Wikipedia.</Text>
+            {SUGGESTIONS.map((s) => (
+              <Pressable key={s} style={styles.suggestion} onPress={() => send(s)}>
+                <Text style={styles.suggestionText}>{s}</Text>
+              </Pressable>
+            ))}
+          </View>
+        }
+      />
+      <Composer busy={busy} onSend={send} onStop={stop} />
+    </KeyboardAvoidingView>
   );
 }
 
@@ -98,9 +184,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  title: { color: colors.text, fontSize: 18, fontWeight: "700" },
+  headerCenter: { flex: 1, marginHorizontal: 14 },
+  headerRight: { flexDirection: "row", gap: 18 },
+  icon: { color: colors.muted, fontSize: 22 },
+  title: { color: colors.text, fontSize: 17, fontWeight: "700" },
   subtitle: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  gear: { color: colors.muted, fontSize: 22 },
   list: { padding: 14, flexGrow: 1 },
   empty: { flex: 1, justifyContent: "center", gap: 10, paddingVertical: 40 },
   emptyTitle: { color: colors.text, fontSize: 24, fontWeight: "700" },
