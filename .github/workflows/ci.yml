@@ -23,3 +23,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Web export + Playwright e2e
+        if: matrix.package == 'mobile'
+        run: |
+          npm run build:web
+          npx playwright install --with-deps chromium
+          npm run e2e
