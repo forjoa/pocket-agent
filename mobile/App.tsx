@@ -23,7 +23,8 @@ import { colors, radius } from "./src/theme";
 import { newId, useChat } from "./src/useChat";
 
 /** "Claude" or the free model family, from the server's /health. */
-export function modelLabel(h: Health | null): string {
+export function modelLabel(h: Health | null | undefined): string {
+  if (h === undefined) return "connecting…";
   if (!h) return "offline";
   const model = h.model.replace(/^[a-z-]+:/, "");
   if (model.startsWith("claude")) return "Claude";
@@ -46,7 +47,8 @@ export default function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [health, setHealth] = useState<Health | null>(null);
+  // undefined while the first check is in flight, null when the server is unreachable.
+  const [health, setHealth] = useState<Health | null | undefined>(undefined);
 
   // What the server runs on, for the header and the "bring your key" hint.
   useEffect(() => {
