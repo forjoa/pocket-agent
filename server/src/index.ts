@@ -38,9 +38,18 @@ export interface AppOptions {
   dailyLimit?: RateLimitOptions;
   /** Shown in /health. */
   model?: string;
+  /**
+   * Bring-your-own-key: builds a stream from a key the client sends in `x-openrouter-key`.
+   * Used when the server has no key of its own (public demos); the key is never stored or logged.
+   */
+  byok?: (key: string) => StreamFn;
 }
 
-export function createApp(streamFn: StreamFn, opts: AppOptions = {}) {
+export const BYOK_HEADER = "x-openrouter-key";
+const NEEDS_KEY =
+  "This demo server has no model key of its own. Add your free OpenRouter key in Settings (openrouter.ai/keys) — it stays on your device and is only forwarded to OpenRouter.";
+
+export function createApp(streamFn: StreamFn | null, opts: AppOptions = {}) {
   const app = new Hono();
   app.use("*", cors());
   const signer = new StateSigner(opts.stateSecret);
@@ -53,25 +62,34 @@ export function createApp(streamFn: StreamFn, opts: AppOptions = {}) {
     c.json({
       ok: true,
       model: opts.model ?? MODEL,
+      byok: streamFn === null && Boolean(opts.byok),
       tools: TOOL_SPECS.map((t) => t.name),
       clientTools: CLIENT_TOOLS.map((t) => t.name),
     }),
   );
 
-  const run = (messages: Anthropic.Beta.BetaMessageParam[], clientTools: string[]) =>
+  /** The server's own provider, or the caller's key when the server has none. */
+  const pickStream = (key: string | undefined): StreamFn | null => {
+    if (streamFn) return streamFn;
+    return key && opts.byok ? opts.byok(key.trim()) : null;
+  };
+
+  const run = (messages: Anthropic.Beta.BetaMessageParam[], clientTools: string[], fn: StreamFn) =>
     async (out: { write(s: string): Promise<unknown>; onAbort(fn: () => void): void }) => {
       const abort = new AbortController();
       out.onAbort(() => abort.abort());
-      const events = runAgent(messages, streamFn, { fetch, now: () => new Date() }, { clientTools, signer, signal: abort.signal });
+      const events = runAgent(messages, fn, { fetch, now: () => new Date() }, { clientTools, signer, signal: abort.signal });
       for await (const event of events) await out.write(JSON.stringify(event) + "\n");
     };
 
   app.post("/chat", async (c) => {
     const parsed = ChatBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: parsed.error.issues }, 400);
+    const fn = pickStream(c.req.header(BYOK_HEADER));
+    if (!fn) return c.json({ error: NEEDS_KEY, code: "needs_key" }, 401);
     c.header("content-type", "application/x-ndjson");
     c.header("cache-control", "no-cache");
-    return stream(c, run(historyToMessages(parsed.data.messages), parsed.data.clientTools));
+    return stream(c, run(historyToMessages(parsed.data.messages), parsed.data.clientTools, fn));
   });
 
   app.post("/chat/continue", async (c) => {
@@ -83,37 +101,47 @@ export function createApp(streamFn: StreamFn, opts: AppOptions = {}) {
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : "Invalid state" }, 400);
     }
+    const fn = pickStream(c.req.header(BYOK_HEADER));
+    if (!fn) return c.json({ error: NEEDS_KEY, code: "needs_key" }, 401);
     c.header("content-type", "application/x-ndjson");
     c.header("cache-control", "no-cache");
-    return stream(c, run(resumeMessages(paused, parsed.data.results), parsed.data.clientTools));
+    return stream(c, run(resumeMessages(paused, parsed.data.results), parsed.data.clientTools, fn));
   });
 
   return app;
 }
 
 /** Picks the model provider from the environment: OpenRouter (free models) or Anthropic. */
-export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): { stream: StreamFn; model: string; provider: string } {
-  if (env.OPENROUTER_API_KEY && env.LLM_PROVIDER !== "anthropic") {
-    const model = env.OPENROUTER_MODEL ?? "openrouter/free";
-    return {
-      provider: "openrouter",
+export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): {
+  stream: StreamFn | null;
+  byok: (key: string) => StreamFn;
+  model: string;
+  provider: string;
+} {
+  const model = env.OPENROUTER_MODEL ?? "openrouter/free";
+  const openrouter = (apiKey: string) =>
+    openAICompatibleStream({
+      baseUrl: env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1",
+      apiKey,
       model,
-      stream: openAICompatibleStream({
-        baseUrl: env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1",
-        apiKey: env.OPENROUTER_API_KEY,
-        model,
-        fallbackModels: (env.OPENROUTER_FALLBACK_MODELS ?? "nvidia/nemotron-3.5-super-vl:free").split(",").filter(Boolean),
-        appUrl: env.PUBLIC_APP_URL ?? "https://github.com/forjoa/pocket-agent",
-        appName: "Pocket Agent",
-      }),
-    };
+      fallbackModels: (env.OPENROUTER_FALLBACK_MODELS ?? "nvidia/nemotron-3.5-super-vl:free").split(",").filter(Boolean),
+      appUrl: env.PUBLIC_APP_URL ?? "https://github.com/forjoa/pocket-agent",
+      appName: "Pocket Agent",
+    });
+  if (env.OPENROUTER_API_KEY && env.LLM_PROVIDER !== "anthropic") {
+    return { provider: "openrouter", model, stream: openrouter(env.OPENROUTER_API_KEY), byok: openrouter };
   }
-  return { provider: "anthropic", model: MODEL, stream: anthropicStream(new AnthropicClient()) };
+  if (env.ANTHROPIC_API_KEY) {
+    return { provider: "anthropic", model: MODEL, stream: anthropicStream(new AnthropicClient()), byok: openrouter };
+  }
+  // No key on the server: visitors bring their own (free) OpenRouter key.
+  return { provider: "openrouter-byok", model, stream: null, byok: openrouter };
 }
 
 function appFromEnv() {
-  const { stream: streamFn, model, provider } = providerFromEnv();
+  const { stream: streamFn, byok, model, provider } = providerFromEnv();
   return createApp(streamFn, {
+    byok,
     token: process.env.POCKET_AGENT_TOKEN,
     stateSecret: process.env.STATE_SECRET,
     rateLimit: { limit: Number(process.env.RATE_LIMIT_PER_MINUTE ?? 20), windowMs: 60_000 },

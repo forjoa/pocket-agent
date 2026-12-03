@@ -68,3 +68,28 @@ describe("public demo setup", () => {
     expect(providerFromEnv({ OPENROUTER_API_KEY: "k", LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "a" } as NodeJS.ProcessEnv).provider).toBe("anthropic");
   });
 });
+
+describe("bring your own key", () => {
+  const body = JSON.stringify({ messages: [{ role: "user", content: "hi" }] });
+
+  it("asks for a key when the server has none", async () => {
+    const app = createApp(null, { byok: () => echo });
+    const res = await app.request("/chat", { method: "POST", headers: { "content-type": "application/json" }, body });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ code: "needs_key" });
+    expect(await (await app.request("/health")).json()).toMatchObject({ byok: true });
+  });
+
+  it("uses the caller's key when the server has none, and its own key otherwise", async () => {
+    const seen: string[] = [];
+    const byok = (key: string) => {
+      seen.push(key);
+      return echo;
+    };
+    const headers = { "content-type": "application/json", "x-openrouter-key": " sk-or-v1-abc " };
+    expect((await createApp(null, { byok }).request("/chat", { method: "POST", headers, body })).status).toBe(200);
+    expect(seen).toEqual(["sk-or-v1-abc"]);
+    expect((await createApp(echo, { byok }).request("/chat", { method: "POST", headers, body })).status).toBe(200);
+    expect(seen).toHaveLength(1);
+  });
+});
